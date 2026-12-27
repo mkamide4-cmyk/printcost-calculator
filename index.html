@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f6f4">
+  <meta name="description" content="3Dプリントの材料費、電気代、利益と目標販売価格を計算します。">
+  <title>PrintCost Calculator｜3Dプリント原価・利益計算</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="PrintCost Calculator ホーム">
+      <span class="brand-mark" aria-hidden="true">P</span>
+      <span>PrintCost <span class="brand-light">Calculator</span></span>
+    </a>
+    <span class="header-tag">3D PRINT COST PLANNER</span>
+  </header>
+
+  <main class="page-shell">
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow">つくる前に、利益を見える化</p>
+      <h1 id="page-title">3Dプリント原価・利益計算</h1>
+      <p class="intro-copy">材料や印刷時間を入力すると、原価と利益を自動で計算します。</p>
+    </section>
+
+    <form id="calculator-form" novalidate>
+      <section class="panel input-panel" aria-labelledby="input-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">STEP 01</p>
+            <h2 id="input-heading">条件を入力</h2>
+          </div>
+          <p class="section-hint">すべての項目を入力してください</p>
+        </div>
+
+        <div class="input-grid">
+          <div class="field">
+            <label for="filament-price">フィラメント価格</label>
+            <div class="input-wrap">
+              <input id="filament-price" name="filament-price" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">円/kg</span>
+            </div>
+            <p class="field-error" id="filament-price-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="filament-amount">フィラメント使用量</label>
+            <div class="input-wrap">
+              <input id="filament-amount" name="filament-amount" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">g</span>
+            </div>
+            <p class="field-error" id="filament-amount-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="print-hours">印刷時間</label>
+            <div class="input-wrap">
+              <input id="print-hours" name="print-hours" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">時間</span>
+            </div>
+            <p class="field-error" id="print-hours-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="printer-power">プリンター消費電力</label>
+            <div class="input-wrap">
+              <input id="printer-power" name="printer-power" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">W</span>
+            </div>
+            <p class="field-error" id="printer-power-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="electricity-rate">電気料金</label>
+            <div class="input-wrap">
+              <input id="electricity-rate" name="electricity-rate" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">円/kWh</span>
+            </div>
+            <p class="field-error" id="electricity-rate-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="sale-price">販売価格</label>
+            <div class="input-wrap">
+              <input id="sale-price" name="sale-price" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">円</span>
+            </div>
+            <p class="field-error" id="sale-price-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="commission-rate">販売手数料</label>
+            <div class="input-wrap">
+              <input id="commission-rate" name="commission-rate" type="number" min="0" max="100" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">%</span>
+            </div>
+            <p class="field-error" id="commission-rate-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="shipping-cost">送料</label>
+            <div class="input-wrap">
+              <input id="shipping-cost" name="shipping-cost" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">円</span>
+            </div>
+            <p class="field-error" id="shipping-cost-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="packaging-cost">梱包費</label>
+            <div class="input-wrap">
+              <input id="packaging-cost" name="packaging-cost" type="number" min="0" step="any" inputmode="decimal" required data-required>
+              <span class="unit" aria-hidden="true">円</span>
+            </div>
+            <p class="field-error" id="packaging-cost-error"></p>
+          </div>
+        </div>
+        <p class="input-note">空欄や範囲外の値がある場合、計算結果は表示されません。</p>
+      </section>
+
+      <section class="panel results-panel" aria-labelledby="results-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">STEP 02</p>
+            <h2 id="results-heading">計算結果</h2>
+          </div>
+          <p class="section-hint">入力に合わせて自動更新</p>
+        </div>
+
+        <div class="result-grid" aria-live="polite">
+          <article class="result-card">
+            <span class="result-label">材料費</span>
+            <output class="result-value" id="material-result">—</output>
+          </article>
+          <article class="result-card">
+            <span class="result-label">電気代</span>
+            <output class="result-value" id="electricity-result">—</output>
+          </article>
+          <article class="result-card">
+            <span class="result-label">総原価</span>
+            <output class="result-value" id="total-cost-result">—</output>
+          </article>
+          <article class="result-card">
+            <span class="result-label">販売手数料</span>
+            <output class="result-value" id="commission-result">—</output>
+          </article>
+        </div>
+
+        <div class="profit-panel" id="profit-panel" data-status="neutral">
+          <div>
+            <span class="profit-label">利益額</span>
+            <output class="profit-value" id="profit-result" aria-live="polite">—</output>
+            <p class="profit-status" id="profit-status">入力すると利益を計算します</p>
+          </div>
+          <div class="margin-block">
+            <span class="result-label">利益率</span>
+            <output class="margin-value" id="margin-result">—</output>
+            <span class="margin-help">利益 ÷ 販売価格</span>
+          </div>
+        </div>
+
+        <p class="calculation-note">総原価＝材料費＋電気代＋送料＋梱包費（販売手数料は別計算）</p>
+        <p class="calculation-status" id="calculation-status" role="status" aria-live="polite">入力すると自動で計算します。</p>
+      </section>
+
+      <section class="panel goal-panel" aria-labelledby="goal-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">PRICE PLANNER</p>
+            <h2 id="goal-heading">目標利益から販売価格を計算</h2>
+          </div>
+        </div>
+        <div class="goal-layout">
+          <div class="field">
+            <label for="target-profit">目標利益</label>
+            <div class="input-wrap">
+              <input id="target-profit" name="target-profit" type="number" min="0" step="any" inputmode="decimal" aria-describedby="target-profit-error">
+              <span class="unit" aria-hidden="true">円</span>
+            </div>
+            <p class="field-error" id="target-profit-error"></p>
+            <p class="goal-help">目標利益を入力すると必要な販売価格を表示します。</p>
+          </div>
+          <div class="goal-result">
+            <span class="result-label">必要な販売価格</span>
+            <output id="target-price-result" aria-live="polite">—</output>
+            <p id="target-price-note">販売手数料を差し引いて目標利益が残る価格です。</p>
+          </div>
+        </div>
+      </section>
+    </form>
+
+    <footer class="page-footer">
+      <p>表示金額は1円単位に四捨五入しています。必要販売価格は目標利益を下回らないよう1円単位で切り上げます。</p>
+    </footer>
+  </main>
+</body>
+</html>
