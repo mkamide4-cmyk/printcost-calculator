@@ -35,6 +35,7 @@
           <p class="section-hint">すべての項目を入力してください</p>
         </div>
 
+        <h3 class="input-group-title">フィラメント・印刷条件</h3>
         <div class="input-grid">
           <div class="field">
             <label for="filament-price">フィラメント価格</label>
@@ -55,6 +56,14 @@
           </div>
 
           <div class="field">
+            <label for="filament-unit-price">選択中の単価</label>
+            <div class="input-wrap">
+              <output class="input-display" id="filament-unit-price">—</output>
+              <span class="unit" aria-hidden="true">円/g</span>
+            </div>
+          </div>
+
+          <div class="field">
             <label for="print-hours">印刷時間</label>
             <div class="input-wrap">
               <input id="print-hours" name="print-hours" type="number" min="0" step="any" inputmode="decimal" required data-required>
@@ -71,7 +80,10 @@
             </div>
             <p class="field-error" id="printer-power-error"></p>
           </div>
+        </div>
 
+        <h3 class="input-group-title">販売条件</h3>
+        <div class="input-grid">
           <div class="field">
             <label for="electricity-rate">電気料金</label>
             <div class="input-wrap">
@@ -139,6 +151,10 @@
             <output class="result-value" id="electricity-result">—</output>
           </article>
           <article class="result-card">
+            <span class="result-label">プリンター償却費</span>
+            <output class="result-value" id="depreciation-result">—</output>
+          </article>
+          <article class="result-card">
             <span class="result-label">総原価</span>
             <output class="result-value" id="total-cost-result">—</output>
           </article>
@@ -161,7 +177,7 @@
           </div>
         </div>
 
-        <p class="calculation-note">総原価＝材料費＋電気代＋送料＋梱包費（販売手数料は別計算）</p>
+        <p class="calculation-note">総原価＝材料費＋電気代＋プリンター償却費＋送料＋梱包費（販売手数料は別計算）</p>
         <p class="calculation-status" id="calculation-status" role="status" aria-live="polite">入力すると自動で計算します。</p>
       </section>
 
@@ -169,30 +185,149 @@
         <div class="section-heading">
           <div>
             <p class="section-kicker">PRICE PLANNER</p>
-            <h2 id="goal-heading">目標利益から販売価格を計算</h2>
+            <h2 id="goal-heading">販売価格シミュレーション</h2>
           </div>
         </div>
-        <div class="goal-layout">
+        <div class="simulation-options">
           <div class="field">
-            <label for="target-profit">目標利益</label>
-            <div class="input-wrap">
-              <input id="target-profit" name="target-profit" type="number" min="0" step="any" inputmode="decimal" aria-describedby="target-profit-error">
-              <span class="unit" aria-hidden="true">円</span>
+            <label for="rounding-unit">価格の切り上げ単位</label>
+            <select id="rounding-unit" name="rounding-unit">
+              <option value="10">10円単位</option>
+              <option value="100">100円単位</option>
+            </select>
+          </div>
+          <p class="simulation-formula">手数料率を差し引いた後に目標利益を確保できる価格へ切り上げます。</p>
+        </div>
+        <div class="simulation-grid">
+          <div class="goal-card">
+            <div class="field">
+              <label for="target-profit">目標利益額</label>
+              <div class="input-wrap">
+                <input id="target-profit" name="target-profit" type="number" min="0" step="any" inputmode="decimal" aria-describedby="target-profit-error">
+                <span class="unit" aria-hidden="true">円</span>
+              </div>
+              <p class="field-error" id="target-profit-error"></p>
+              <p class="goal-help">販売価格から原価と手数料を引いた利益額を指定します。</p>
             </div>
-            <p class="field-error" id="target-profit-error"></p>
-            <p class="goal-help">目標利益を入力すると必要な販売価格を表示します。</p>
+            <div class="goal-result">
+              <span class="result-label">利益額からの必要販売価格</span>
+              <output id="target-price-result" aria-live="polite">—</output>
+              <p id="target-price-note">販売手数料を差し引いて目標利益が残る価格です。</p>
+              <p class="formula-text" id="target-price-formula">計算式：—</p>
+            </div>
           </div>
-          <div class="goal-result">
-            <span class="result-label">必要な販売価格</span>
-            <output id="target-price-result" aria-live="polite">—</output>
-            <p id="target-price-note">販売手数料を差し引いて目標利益が残る価格です。</p>
+
+          <div class="goal-card">
+            <div class="field">
+              <label for="target-margin">目標利益率</label>
+              <div class="input-wrap">
+                <input id="target-margin" name="target-margin" type="number" min="0" max="100" step="any" inputmode="decimal" aria-describedby="target-margin-error">
+                <span class="unit" aria-hidden="true">%</span>
+              </div>
+              <p class="field-error" id="target-margin-error"></p>
+              <p class="goal-help">利益 ÷ 販売価格で計算した利益率を指定します。</p>
+            </div>
+            <div class="goal-result">
+              <span class="result-label">利益率からの必要販売価格</span>
+              <output id="target-margin-price-result" aria-live="polite">—</output>
+              <p id="target-margin-price-note">目標利益率を入力すると必要価格を表示します。</p>
+              <p class="formula-text" id="target-margin-price-formula">計算式：—</p>
+            </div>
           </div>
+        </div>
+      </section>
+
+      <section class="panel settings-panel" aria-labelledby="settings-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">MY SETTINGS</p>
+            <h2 id="settings-heading">プリンター・フィラメント設定</h2>
+          </div>
+          <p class="section-hint">このブラウザーに自動保存</p>
+        </div>
+        <div class="settings-grid">
+          <section class="settings-group" aria-labelledby="printer-settings-heading">
+            <h3 id="printer-settings-heading">プリンター管理</h3>
+            <div class="field">
+              <label for="printer-profile">登録済みプリンター</label>
+              <select id="printer-profile">
+                <option value="">手動入力</option>
+              </select>
+            </div>
+            <div class="profile-fields">
+              <div class="field">
+                <label for="printer-name">プリンター名</label>
+                <input id="printer-name" type="text" maxlength="80" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="printer-profile-power">消費電力</label>
+                <div class="input-wrap"><input id="printer-profile-power" type="number" min="0" step="any" inputmode="decimal"><span class="unit">W</span></div>
+              </div>
+              <div class="field">
+                <label for="printer-purchase-price">購入価格</label>
+                <div class="input-wrap"><input id="printer-purchase-price" type="number" min="0" step="any" inputmode="decimal"><span class="unit">円</span></div>
+              </div>
+              <div class="field">
+                <label for="printer-lifetime">想定総稼働時間</label>
+                <div class="input-wrap"><input id="printer-lifetime" type="number" min="0" step="any" inputmode="decimal"><span class="unit">時間</span></div>
+              </div>
+            </div>
+            <p class="field-error" id="printer-profile-error" role="alert"></p>
+            <div class="profile-actions">
+              <button type="button" class="button button-primary" id="save-printer">新規登録・更新</button>
+              <button type="button" class="button button-secondary" id="new-printer">新規入力</button>
+              <button type="button" class="button button-danger" id="delete-printer" disabled>削除</button>
+            </div>
+          </section>
+
+          <section class="settings-group" aria-labelledby="filament-settings-heading">
+            <h3 id="filament-settings-heading">フィラメント管理</h3>
+            <div class="field">
+              <label for="filament-profile">登録済みフィラメント</label>
+              <select id="filament-profile">
+                <option value="">手動入力</option>
+              </select>
+            </div>
+            <div class="profile-fields">
+              <div class="field">
+                <label for="filament-manufacturer">メーカー</label>
+                <input id="filament-manufacturer" type="text" maxlength="80" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="filament-material">材質</label>
+                <input id="filament-material" type="text" maxlength="80" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="filament-color">色</label>
+                <input id="filament-color" type="text" maxlength="80" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="filament-profile-price">購入価格</label>
+                <div class="input-wrap"><input id="filament-profile-price" type="number" min="0" step="any" inputmode="decimal"><span class="unit">円</span></div>
+              </div>
+              <div class="field">
+                <label for="filament-weight">内容量</label>
+                <div class="input-wrap"><input id="filament-weight" type="number" min="0" step="any" inputmode="decimal"><span class="unit">g</span></div>
+              </div>
+              <p class="profile-unit-price">単価：<output id="profile-filament-unit-price">—</output></p>
+            </div>
+            <p class="field-error" id="filament-profile-error" role="alert"></p>
+            <div class="profile-actions">
+              <button type="button" class="button button-primary" id="save-filament">新規登録・更新</button>
+              <button type="button" class="button button-secondary" id="new-filament">新規入力</button>
+              <button type="button" class="button button-danger" id="delete-filament" disabled>削除</button>
+            </div>
+          </section>
+        </div>
+        <div class="storage-actions">
+          <p id="storage-status" role="status" aria-live="polite">設定はこのブラウザーに保存されます。</p>
+          <button type="button" class="button button-danger" id="reset-settings">保存データを初期化</button>
         </div>
       </section>
     </form>
 
     <footer class="page-footer">
-      <p>表示金額は1円単位に四捨五入しています。必要販売価格は目標利益を下回らないよう1円単位で切り上げます。</p>
+      <p>表示金額は1円単位に四捨五入しています。必要販売価格は指定した10円または100円単位で切り上げます。設定はこのブラウザーのlocalStorageに保存されます。</p>
     </footer>
   </main>
 </body>
