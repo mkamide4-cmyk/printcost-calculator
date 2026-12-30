@@ -5,6 +5,14 @@ const requiredInputs = [...form.querySelectorAll("[data-required]")];
 const targetProfitInput = document.querySelector("#target-profit");
 const targetMarginInput = document.querySelector("#target-margin");
 const STORAGE_KEY = "printCostCalculator.v1.1";
+const PRODUCTS_STORAGE_KEY = "printCostCalculator.products.v1";
+const equipmentAllocationInput = document.querySelector("#equipment-allocation");
+const productNameInput = document.querySelector("#product-name");
+const calculationInputs = [
+  ...requiredInputs,
+  targetProfitInput,
+  targetMarginInput
+];
 const yenFormatter = new Intl.NumberFormat("ja-JP", {
   style: "currency",
   currency: "JPY",
@@ -18,6 +26,7 @@ const resultElements = {
   material: document.querySelector("#material-result"),
   electricity: document.querySelector("#electricity-result"),
   depreciation: document.querySelector("#depreciation-result"),
+  labor: document.querySelector("#labor-result"),
   totalCost: document.querySelector("#total-cost-result"),
   commission: document.querySelector("#commission-result"),
   profit: document.querySelector("#profit-result"),
@@ -28,6 +37,9 @@ let printers = [];
 let filaments = [];
 let activePrinter = null;
 let storageAvailable = true;
+let products = [];
+let editingProductId = null;
+let latestCalculation = null;
 
 function formatYen(value) {
   return yenFormatter.format(value);
@@ -64,7 +76,7 @@ function readInput(input, required) {
     return { value: null, error: "0以上の数値を入力してください。" };
   }
   if (input.validity.rangeOverflow) {
-    return { value: null, error: "100以下の数値を入力してください。" };
+    return { value: null, error: `${input.max}以下の数値を入力してください。` };
   }
 
   return { value, error: "" };
@@ -186,6 +198,7 @@ function recalculate() {
   updateFilamentUnitDisplay();
 
   if (hasRequiredError) {
+    latestCalculation = null;
     setResultsToPlaceholder();
     const targetProfit = readInput(targetProfitInput, false);
     const targetMargin = readInput(targetMarginInput, false);
@@ -197,26 +210,33 @@ function recalculate() {
     return;
   }
 
-  // Convert grams to kilograms and watt-hours to kilowatt-hours.
-  // Printer depreciation is purchase price divided by lifetime hours, multiplied by print time.
-  // Total cost excludes sales commission, which is subtracted from the sale price.
-  const filamentCost =
-    values.get("filament-price") * values.get("filament-amount") / 1000;
+  const successRate = 1 - values.get("failure-rate") / 100;
+  const materialCost =
+    values.get("filament-price") * values.get("filament-amount") / 1000 / successRate;
   const electricityCost =
     values.get("printer-power") * values.get("print-hours") / 1000 *
-    values.get("electricity-rate");
-  const depreciationCost = activePrinter
+    values.get("electricity-rate") / successRate;
+  const depreciationCost = equipmentAllocationInput.checked && activePrinter
     ? activePrinter.purchasePrice / activePrinter.lifetimeHours * values.get("print-hours")
     : 0;
+  const laborCost =
+    (values.get("post-processing-minutes") + values.get("packing-minutes")) / 60 *
+    values.get("labor-hourly-rate");
   const totalCost =
-    filamentCost + electricityCost + depreciationCost + values.get("shipping-cost") +
-    values.get("packaging-cost");
+    materialCost + electricityCost + depreciationCost + laborCost +
+    values.get("shipping-cost") + values.get("packaging-cost");
   const commissionRate = values.get("commission-rate") / 100;
   const commission = values.get("sale-price") * commissionRate;
   const profit = values.get("sale-price") - commission - totalCost;
-  const calculatedValues = [filamentCost, electricityCost, depreciationCost, totalCost, commission, profit];
+  const salePrice = values.get("sale-price");
+  const margin = salePrice === 0 ? null : profit / salePrice * 100;
+  const calculatedValues = [
+    materialCost, electricityCost, depreciationCost, laborCost, totalCost, commission, profit,
+    ...(margin === null ? [] : [margin])
+  ];
 
   if (!calculatedValues.every(Number.isFinite)) {
+    latestCalculation = null;
     setResultsToPlaceholder();
     document.querySelector("#calculation-status").textContent =
       "入力値が大きすぎるため計算できません。数値を確認してください。";
@@ -224,9 +244,21 @@ function recalculate() {
     return;
   }
 
-  resultElements.material.textContent = formatYen(filamentCost);
+  latestCalculation = {
+    materialCost,
+    electricityCost,
+    equipmentCost: depreciationCost,
+    laborCost,
+    totalCost,
+    salePrice,
+    commission,
+    profit,
+    margin
+  };
+  resultElements.material.textContent = formatYen(materialCost);
   resultElements.electricity.textContent = formatYen(electricityCost);
   resultElements.depreciation.textContent = formatYen(depreciationCost);
+  resultElements.labor.textContent = formatYen(laborCost);
   resultElements.totalCost.textContent = formatYen(totalCost);
   resultElements.commission.textContent = formatYen(commission);
   resultElements.profit.textContent = formatYen(profit);
@@ -243,10 +275,9 @@ function recalculate() {
     document.querySelector("#profit-status").textContent = "損益分岐点です";
   }
 
-  const salePrice = values.get("sale-price");
-  resultElements.margin.textContent = salePrice === 0
+  resultElements.margin.textContent = margin === null
     ? "—"
-    : `${numberFormatter.format(profit / salePrice * 100)}%`;
+    : `${numberFormatter.format(margin)}%`;
   updateTargetPrices(totalCost, commissionRate);
 
   document.querySelector("#calculation-status").textContent =
@@ -279,7 +310,7 @@ function setStorageStatus(message, isError) {
 function persistSettings() {
   if (!storageAvailable) return;
   const values = {};
-  [...requiredInputs, targetProfitInput, targetMarginInput].forEach((input) => {
+  calculationInputs.forEach((input) => {
     values[input.id] = input.value;
   });
   const data = {
@@ -287,6 +318,7 @@ function persistSettings() {
     printers,
     filaments,
     values,
+    equipmentAllocation: equipmentAllocationInput.checked,
     roundingUnit: document.querySelector("#rounding-unit").value,
     printerId: document.querySelector("#printer-profile").value,
     filamentId: document.querySelector("#filament-profile").value
@@ -318,6 +350,202 @@ function loadSettings() {
     setStorageStatus("保存データを読み込めませんでした。データを初期化してください。", true);
     return null;
   }
+}
+
+function loadProducts() {
+  try {
+    const raw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
+    if (!raw) return [];
+    const data = JSON.parse(raw);
+    if (!data || data.version !== 1 || !Array.isArray(data.products)) {
+      const status = document.querySelector("#product-status");
+      status.textContent = "製品データの形式が不正なため読み込めませんでした。";
+      status.dataset.status = "error";
+      return [];
+    }
+    const validProducts = data.products.filter((product) =>
+      product && typeof product.id === "string" &&
+      typeof product.name === "string" &&
+      product.inputs && typeof product.inputs === "object" &&
+      product.inputs.values && typeof product.inputs.values === "object" &&
+      product.results && [
+        "materialCost", "electricityCost", "equipmentCost", "laborCost",
+        "totalCost", "salePrice", "commission", "profit"
+      ].every((key) => Number.isFinite(product.results[key])) &&
+      (product.results.margin === null || Number.isFinite(product.results.margin))
+    );
+    if (validProducts.length !== data.products.length) {
+      const status = document.querySelector("#product-status");
+      status.textContent = "一部の製品データが不正なため、該当データを読み込みませんでした。";
+      status.dataset.status = "error";
+    }
+    return validProducts;
+  } catch (error) {
+    setStorageStatus("製品データを読み込めませんでした。保存領域を確認してください。", true);
+    return [];
+  }
+}
+
+function persistProducts(nextProducts) {
+  try {
+    localStorage.setItem(
+      PRODUCTS_STORAGE_KEY,
+      JSON.stringify({ version: 1, products: nextProducts })
+    );
+    return true;
+  } catch (error) {
+    const status = document.querySelector("#product-status");
+    status.textContent = "製品を保存できませんでした。ブラウザーの保存領域を確認してください。";
+    status.dataset.status = "error";
+    return false;
+  }
+}
+
+function renderProducts(selectedId) {
+  const select = document.querySelector("#saved-products");
+  select.replaceChildren(new Option(
+    products.length ? "製品を選択してください" : "保存済み製品はありません",
+    ""
+  ));
+  products.forEach((product) => {
+    select.add(new Option(product.name, product.id));
+  });
+  if (selectedId && products.some((product) => product.id === selectedId)) {
+    select.value = selectedId;
+  }
+  updateProductActions();
+  document.querySelector("#export-products").disabled = products.length === 0;
+}
+
+function updateProductActions() {
+  const selected = Boolean(document.querySelector("#saved-products").value);
+  ["#load-product", "#edit-product", "#delete-product"].forEach((selector) => {
+    document.querySelector(selector).disabled = !selected;
+  });
+}
+
+function captureProductInputs() {
+  const inputs = {};
+  calculationInputs.forEach((input) => {
+    inputs[input.id] = input.value;
+  });
+  return {
+    values: inputs,
+    equipmentAllocation: equipmentAllocationInput.checked,
+    roundingUnit: document.querySelector("#rounding-unit").value,
+    printerId: activePrinter && printers.some((printer) => printer.id === activePrinter.id)
+      ? activePrinter.id
+      : "",
+    printer: activePrinter ? { ...activePrinter } : null,
+    filamentId: document.querySelector("#filament-profile").value,
+    filament: filaments.find((filament) =>
+      filament.id === document.querySelector("#filament-profile").value
+    ) || null
+  };
+}
+
+function restoreProduct(product) {
+  Object.entries(product.inputs.values).forEach(([id, value]) => {
+    const input = document.getElementById(id);
+    if (input && input.type === "number" && typeof value === "string") {
+      input.value = value;
+    }
+  });
+  productNameInput.value = product.name;
+  equipmentAllocationInput.checked = Boolean(product.inputs.equipmentAllocation);
+  if (product.inputs.roundingUnit === "10" || product.inputs.roundingUnit === "100") {
+    document.querySelector("#rounding-unit").value = product.inputs.roundingUnit;
+  }
+
+  const printer = printers.find((item) => item.id === product.inputs.printerId) ||
+    product.inputs.printer || null;
+  const printerSelect = document.querySelector("#printer-profile");
+  printerSelect.value = printer && printers.some((item) => item.id === printer.id)
+    ? printer.id
+    : "";
+  activePrinter = printer;
+  fillPrinterEditor(printer);
+  const filament = filaments.find((item) => item.id === product.inputs.filamentId) ||
+    product.inputs.filament || null;
+  const filamentSelect = document.querySelector("#filament-profile");
+  filamentSelect.value = filament && filaments.some((item) => item.id === filament.id)
+    ? filament.id
+    : "";
+  fillFilamentEditor(filament);
+  recalculate();
+  persistSettings();
+  productNameInput.focus();
+}
+
+function saveProduct() {
+  const name = productNameInput.value.trim();
+  const nameError = document.querySelector("#product-name-error");
+  if (!name) {
+    nameError.textContent = "製品名を入力してください。";
+    productNameInput.setAttribute("aria-invalid", "true");
+    return;
+  }
+  nameError.textContent = "";
+  productNameInput.setAttribute("aria-invalid", "false");
+  if (!latestCalculation) {
+    const status = document.querySelector("#product-status");
+    status.textContent = "入力エラーを修正してから製品を保存してください。";
+    status.dataset.status = "error";
+    return;
+  }
+
+  const existing = products.find((product) => product.id === editingProductId);
+  const product = {
+    id: existing ? existing.id : createId(),
+    name,
+    inputs: captureProductInputs(),
+    results: { ...latestCalculation }
+  };
+  const nextProducts = existing
+    ? products.map((item) => item.id === existing.id ? product : item)
+    : [...products, product];
+  if (!persistProducts(nextProducts)) return;
+  products = nextProducts;
+  editingProductId = null;
+  renderProducts(product.id);
+  const status = document.querySelector("#product-status");
+  status.textContent = `「${name}」を保存しました。`;
+  status.dataset.status = "success";
+  document.querySelector("#save-product").textContent = "製品を保存";
+  document.querySelector("#cancel-product-edit").hidden = true;
+}
+
+function csvCell(value) {
+  let text = String(value);
+  if (typeof value === "string" && /^[\s\uFEFF]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function exportProductsCsv() {
+  if (products.length === 0) return;
+  const rows = [
+    ["製品名", "材料費", "電気代", "設備費", "作業人件費", "総原価", "販売価格", "販売手数料", "利益額", "利益率"],
+    ...products.map((product) => [
+      product.name,
+      product.results.materialCost,
+      product.results.electricityCost,
+      product.results.equipmentCost,
+      product.results.laborCost,
+      product.results.totalCost,
+      product.results.salePrice,
+      product.results.commission,
+      product.results.profit,
+      product.results.margin === null ? "" : product.results.margin
+    ])
+  ];
+  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "print-cost-products.csv";
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function createId() {
@@ -484,6 +712,38 @@ function deleteFilament() {
   recalculate();
 }
 
+function selectedProduct() {
+  const selectedId = document.querySelector("#saved-products").value;
+  return products.find((product) => product.id === selectedId) || null;
+}
+
+function beginProductEdit() {
+  const product = selectedProduct();
+  if (!product) return;
+  editingProductId = product.id;
+  restoreProduct(product);
+  document.querySelector("#save-product").textContent = "変更を保存";
+  document.querySelector("#cancel-product-edit").hidden = false;
+  const status = document.querySelector("#product-status");
+  status.textContent = `「${product.name}」を編集中です。`;
+  status.dataset.status = "success";
+}
+
+function deleteProduct() {
+  const product = selectedProduct();
+  if (!product || !window.confirm(`「${product.name}」を削除しますか？`)) return;
+  const nextProducts = products.filter((item) => item.id !== product.id);
+  if (!persistProducts(nextProducts)) return;
+  products = nextProducts;
+  if (editingProductId === product.id) editingProductId = null;
+  renderProducts();
+  const status = document.querySelector("#product-status");
+  status.textContent = `「${product.name}」を削除しました。`;
+  status.dataset.status = "success";
+  document.querySelector("#save-product").textContent = "製品を保存";
+  document.querySelector("#cancel-product-edit").hidden = true;
+}
+
 function initialize() {
   const saved = loadSettings();
   if (saved) {
@@ -508,8 +768,13 @@ function initialize() {
     if (saved.roundingUnit === "10" || saved.roundingUnit === "100") {
       document.querySelector("#rounding-unit").value = saved.roundingUnit;
     }
+    if (typeof saved.equipmentAllocation === "boolean") {
+      equipmentAllocationInput.checked = saved.equipmentAllocation;
+    }
   }
 
+  products = loadProducts();
+  renderProducts();
   renderProfileSelects();
   if (saved && printers.some((printer) => printer.id === saved.printerId)) {
     const printerSelect = document.querySelector("#printer-profile");
@@ -537,6 +802,12 @@ form.addEventListener("input", (event) => {
   if (event.target.matches("[data-required], #target-profit, #target-margin")) {
     recalculate();
     persistSettings();
+  } else if (event.target === equipmentAllocationInput) {
+    recalculate();
+    persistSettings();
+  } else if (event.target === productNameInput) {
+    document.querySelector("#product-name-error").textContent = "";
+    productNameInput.setAttribute("aria-invalid", "false");
   }
 });
 document.querySelector("#rounding-unit").addEventListener("change", () => {
@@ -566,20 +837,50 @@ document.querySelector("#new-filament").addEventListener("click", () => {
 });
 document.querySelector("#delete-printer").addEventListener("click", deletePrinter);
 document.querySelector("#delete-filament").addEventListener("click", deleteFilament);
+document.querySelector("#saved-products").addEventListener("change", updateProductActions);
+document.querySelector("#load-product").addEventListener("click", () => {
+  const product = selectedProduct();
+  if (!product) return;
+  editingProductId = null;
+  restoreProduct(product);
+  document.querySelector("#save-product").textContent = "製品を保存";
+  document.querySelector("#cancel-product-edit").hidden = true;
+  const status = document.querySelector("#product-status");
+  status.textContent = `「${product.name}」の条件を読み込みました。`;
+  status.dataset.status = "success";
+});
+document.querySelector("#edit-product").addEventListener("click", beginProductEdit);
+document.querySelector("#delete-product").addEventListener("click", deleteProduct);
+document.querySelector("#save-product").addEventListener("click", saveProduct);
+document.querySelector("#cancel-product-edit").addEventListener("click", () => {
+  editingProductId = null;
+  document.querySelector("#save-product").textContent = "製品を保存";
+  document.querySelector("#cancel-product-edit").hidden = true;
+  const status = document.querySelector("#product-status");
+  status.textContent = "編集をキャンセルしました。";
+  status.dataset.status = "success";
+});
+document.querySelector("#export-products").addEventListener("click", exportProductsCsv);
 document.querySelector("#reset-settings").addEventListener("click", () => {
   if (!window.confirm("登録した設定と保存済みの入力値をすべて初期化します。よろしいですか？")) return;
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(PRODUCTS_STORAGE_KEY);
     printers = [];
     filaments = [];
     activePrinter = null;
+    products = [];
+    editingProductId = null;
     form.querySelectorAll("input[type='number']").forEach((input) => {
       input.value = "";
     });
+    productNameInput.value = "";
+    equipmentAllocationInput.checked = true;
     document.querySelector("#rounding-unit").value = "10";
     document.querySelector("#printer-profile").value = "";
     document.querySelector("#filament-profile").value = "";
     renderProfileSelects();
+    renderProducts();
     fillPrinterEditor(null);
     fillFilamentEditor(null);
     setStorageStatus("保存データを初期化しました。", false);

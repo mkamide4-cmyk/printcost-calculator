@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f6f4">
-  <meta name="description" content="3Dプリントの材料費、電気代、利益と目標販売価格を計算します。">
+  <meta name="description" content="3Dプリントの失敗率・設備費・作業人件費を含む原価と利益を計算し、製品別に保存します。">
   <title>PrintCost Calculator｜3Dプリント原価・利益計算</title>
   <link rel="stylesheet" href="style.css">
   <script src="script.js" defer></script>
@@ -22,7 +22,7 @@
     <section class="intro" aria-labelledby="page-title">
       <p class="eyebrow">つくる前に、利益を見える化</p>
       <h1 id="page-title">3Dプリント原価・利益計算</h1>
-      <p class="intro-copy">材料や印刷時間を入力すると、原価と利益を自動で計算します。</p>
+      <p class="intro-copy">材料や印刷時間を入力すると、失敗率・設備費・作業費を含む原価と利益を自動で計算します。</p>
     </section>
 
     <form id="calculator-form" novalidate>
@@ -35,8 +35,14 @@
           <p class="section-hint">すべての項目を入力してください</p>
         </div>
 
-        <h3 class="input-group-title">フィラメント・印刷条件</h3>
+        <h3 class="input-group-title">製品・フィラメント・印刷条件</h3>
         <div class="input-grid">
+          <div class="field">
+            <label for="product-name">製品名</label>
+            <input id="product-name" name="product-name" type="text" maxlength="100" autocomplete="off" aria-describedby="product-name-error">
+            <p class="field-error" id="product-name-error"></p>
+          </div>
+
           <div class="field">
             <label for="filament-price">フィラメント価格</label>
             <div class="input-wrap">
@@ -79,6 +85,50 @@
               <span class="unit" aria-hidden="true">W</span>
             </div>
             <p class="field-error" id="printer-power-error"></p>
+          </div>
+
+          <div class="field">
+            <label for="failure-rate">印刷失敗率</label>
+            <div class="input-wrap">
+              <input id="failure-rate" name="failure-rate" type="number" min="0" max="99" step="any" inputmode="decimal" value="0" required data-required>
+              <span class="unit" aria-hidden="true">%</span>
+            </div>
+            <p class="field-error" id="failure-rate-error"></p>
+          </div>
+        </div>
+
+        <h3 class="input-group-title">設備費・作業人件費</h3>
+        <div class="input-grid">
+          <div class="field field-toggle">
+            <label for="equipment-allocation">設備費配賦</label>
+            <div class="toggle-control">
+              <input id="equipment-allocation" name="equipment-allocation" type="checkbox" checked>
+              <span>プリンター購入価格を稼働時間で配賦</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="post-processing-minutes">後処理時間</label>
+            <div class="input-wrap">
+              <input id="post-processing-minutes" name="post-processing-minutes" type="number" min="0" step="any" inputmode="decimal" value="0" required data-required>
+              <span class="unit" aria-hidden="true">分</span>
+            </div>
+            <p class="field-error" id="post-processing-minutes-error"></p>
+          </div>
+          <div class="field">
+            <label for="packing-minutes">梱包作業時間</label>
+            <div class="input-wrap">
+              <input id="packing-minutes" name="packing-minutes" type="number" min="0" step="any" inputmode="decimal" value="0" required data-required>
+              <span class="unit" aria-hidden="true">分</span>
+            </div>
+            <p class="field-error" id="packing-minutes-error"></p>
+          </div>
+          <div class="field">
+            <label for="labor-hourly-rate">作業時間単価</label>
+            <div class="input-wrap">
+              <input id="labor-hourly-rate" name="labor-hourly-rate" type="number" min="0" step="any" inputmode="decimal" value="0" required data-required>
+              <span class="unit" aria-hidden="true">円/時間</span>
+            </div>
+            <p class="field-error" id="labor-hourly-rate-error"></p>
           </div>
         </div>
 
@@ -151,8 +201,12 @@
             <output class="result-value" id="electricity-result">—</output>
           </article>
           <article class="result-card">
-            <span class="result-label">プリンター償却費</span>
+            <span class="result-label">設備費</span>
             <output class="result-value" id="depreciation-result">—</output>
+          </article>
+          <article class="result-card">
+            <span class="result-label">作業人件費</span>
+            <output class="result-value" id="labor-result">—</output>
           </article>
           <article class="result-card">
             <span class="result-label">総原価</span>
@@ -177,8 +231,34 @@
           </div>
         </div>
 
-        <p class="calculation-note">総原価＝材料費＋電気代＋プリンター償却費＋送料＋梱包費（販売手数料は別計算）</p>
+        <p class="calculation-note">材料費・電気代は失敗率を反映した期待コストです。総原価＝材料費＋電気代＋設備費＋作業人件費＋送料＋梱包費（販売手数料は別計算）</p>
         <p class="calculation-status" id="calculation-status" role="status" aria-live="polite">入力すると自動で計算します。</p>
+      </section>
+
+      <section class="panel products-panel" aria-labelledby="products-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">PRODUCTS</p>
+            <h2 id="products-heading">製品別データ管理</h2>
+          </div>
+          <button type="button" class="button button-secondary" id="export-products">CSV出力</button>
+        </div>
+        <div class="product-list-tools">
+          <label class="visually-hidden" for="saved-products">保存済み製品</label>
+          <select id="saved-products">
+            <option value="">保存済み製品はありません</option>
+          </select>
+          <div class="profile-actions">
+            <button type="button" class="button button-secondary" id="load-product" disabled>読み込み</button>
+            <button type="button" class="button button-secondary" id="edit-product" disabled>編集</button>
+            <button type="button" class="button button-danger" id="delete-product" disabled>削除</button>
+          </div>
+        </div>
+        <div class="product-save-actions">
+          <button type="button" class="button button-primary" id="save-product">製品を保存</button>
+          <button type="button" class="button button-secondary" id="cancel-product-edit" hidden>編集をキャンセル</button>
+          <p id="product-status" role="status" aria-live="polite">製品名を入力して現在の条件と計算結果を保存できます。</p>
+        </div>
       </section>
 
       <section class="panel goal-panel" aria-labelledby="goal-heading">
@@ -327,7 +407,7 @@
     </form>
 
     <footer class="page-footer">
-      <p>表示金額は1円単位に四捨五入しています。必要販売価格は指定した10円または100円単位で切り上げます。設定はこのブラウザーのlocalStorageに保存されます。</p>
+      <p>表示金額は1円単位に四捨五入しています。必要販売価格は指定した10円または100円単位で切り上げます。設定と製品データはこのブラウザーのlocalStorageに保存されます。</p>
     </footer>
   </main>
 </body>
